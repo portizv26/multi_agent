@@ -2,6 +2,7 @@ from agents import Agent, ModelSettings, function_tool
 from utils import load_prompt, DISCLAIMER
 import json
 
+MODEL_TRANSLATOR = "gpt-4o-mini"
 
 @function_tool
 def detect_and_translate_to_english(text: str) -> str:
@@ -49,7 +50,7 @@ def build_translator_agent():
         instructions=(
             load_prompt("translator_base.md") + DISCLAIMER
         ),
-        model="gpt-4.1",
+        model=MODEL_TRANSLATOR,
         tools=[detect_and_translate_to_english, translate_to_target_language],
         model_settings=ModelSettings(temperature=0.1)
     )

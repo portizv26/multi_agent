@@ -27,14 +27,14 @@ pip install -r requirements.txt
 ### 3. Run Examples
 
 ```bash
-# Interactive chatbot demo
+# Streamlit Web Interface (Recommended)
+streamlit run app/streamlit_app.py
+
+# Interactive chatbot demo (CLI)
 python chatbot_examples.py
 
 # Single question mode  
 python main.py
-
-# Web API mode
-python flask_integration.py
 
 # Run tests
 python -m pytest tests/
@@ -105,15 +105,16 @@ async def main():
 asyncio.run(main())
 ```
 
-### Web API Usage (Flask)
+### Streamlit Web Interface
 
 ```bash
-python flask_integration.py
+# Launch the web interface
+streamlit run app/streamlit_app.py
 
-# POST /api/chat
-curl -X POST http://localhost:5000/api/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message": "Show me alert trends for hydraulic systems"}'
+# Access in browser at http://localhost:8501
+# - Click "Initialize System" in sidebar
+# - Click "Load Data from S3"
+# - Start chatting with the maintenance assistant
 ```
 
 ### Data Flow
@@ -161,7 +162,12 @@ Ensure your S3 bucket contains:
 
 ### 4. Run the System
 
-**Interactive Chatbot Mode** (recommended):
+**Streamlit Web Interface** (recommended):
+```bash
+streamlit run app/streamlit_app.py
+```
+
+**Interactive Chatbot Mode**:
 ```bash
 python chatbot_examples.py
 ```
@@ -169,12 +175,6 @@ python chatbot_examples.py
 **Single Question Mode**:
 ```bash
 python main.py
-```
-
-**Web API Mode** (Flask):
-```bash
-pip install flask flask-cors
-python flask_integration.py
 ```
 
 ## Usage Patterns
@@ -205,24 +205,18 @@ async def main():
 asyncio.run(main())
 ```
 
-### 2. Embedded in Web Application
+### 2. Streamlit Web Interface
 
-```python
-# See flask_integration.py for complete example
+```bash
+# Launch the app
+streamlit run app/streamlit_app.py
 
-# POST /api/chat
-{
-    "message": "What are the critical alerts?",
-    "session_id": "user_123",
-    "load_data": false
-}
-
-# Response
-{
-    "response": "We currently have 12 critical alerts...",
-    "session_id": "user_123", 
-    "success": true
-}
+# The interface provides:
+# - One-click system initialization
+# - S3 data loading
+# - Chat interface with memory
+# - Real-time visualization display
+# - Generated file downloads
 ```
 
 ### 3. Managing Conversation Sessions
@@ -273,12 +267,17 @@ Bot: [Runs full analysis with Planner → Parallel specialists → Creates PDF r
 4.try/multi_agent/
 ├── main.py                          # MaintenanceChatbot class and entry point
 ├── chatbot_examples.py              # Interactive usage examples
-├── flask_integration.py             # REST API implementation
 ├── data_manager.py                  # S3 data synchronization
 ├── utils.py                         # Shared utilities
 ├── tools.py                         # Data analysis and reporting tools
 ├── requirements.txt                 # Python dependencies
 ├── .env.template                    # Environment variables template
+├── app/                             # Streamlit web interface
+│   ├── streamlit_app.py            # Main web application
+│   ├── __init__.py                 # Package initialization
+│   ├── README.md                   # App-specific documentation
+│   └── .streamlit/                 # Streamlit configuration
+│       └── config.toml             # Theme and server settings
 ├── tests/                           # Test suite
 │   ├── test_system.py              # Core system tests
 │   ├── test_enhanced_system.py     # Enhanced functionality tests
@@ -442,7 +441,7 @@ python tests/test_report_generation.py
   "visualization": ["matplotlib", "seaborn"], 
   "reporting": ["reportlab"],
   "configuration": ["python-dotenv"],
-  "web": ["flask", "flask-cors"]
+  "web": ["streamlit"]
 }
 ```
 

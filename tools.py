@@ -298,7 +298,7 @@ def list_output_files(extension: str = None) -> str:
 # ---------------------------------------------------------------------------
 
 @function_tool
-def create_maintenance_report(title: str, findings: str, recommendations: str, charts: list = None) -> str:
+def create_maintenance_report(title: str, findings: str, recommendations: str, charts: str = "") -> str:
     """
     Create a comprehensive maintenance report in PDF format.
     
@@ -306,7 +306,7 @@ def create_maintenance_report(title: str, findings: str, recommendations: str, c
         title: Report title
         findings: Key findings from the analysis
         recommendations: Maintenance recommendations
-        charts: List of chart filenames to include
+        charts: Comma-separated list of chart filenames to include (e.g., "chart1.png,chart2.png")
     """
     try:
         from reportlab.lib.pagesizes import letter, A4
@@ -314,6 +314,9 @@ def create_maintenance_report(title: str, findings: str, recommendations: str, c
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import inch
         from reportlab.lib import colors
+        
+        # Parse charts string into list
+        charts_list = [c.strip() for c in charts.split(",")] if charts else []
         
         # Create filename
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -353,9 +356,9 @@ def create_maintenance_report(title: str, findings: str, recommendations: str, c
         story.append(Spacer(1, 20))
         
         # Charts/Visualizations
-        if charts:
+        if charts_list:
             story.append(Paragraph("Data Analysis and Visualizations", styles['Heading2']))
-            for chart_filename in charts:
+            for chart_filename in charts_list:
                 chart_path = outputs_dir() / chart_filename
                 if chart_path.exists():
                     try:
@@ -397,9 +400,9 @@ def create_maintenance_report(title: str, findings: str, recommendations: str, c
             f.write(f"Date: {datetime.now().strftime('%B %d, %Y')}\n\n")
             f.write(f"KEY FINDINGS:\n{findings}\n\n")
             f.write(f"RECOMMENDATIONS:\n{recommendations}\n\n")
-            if charts:
+            if charts_list:
                 f.write(f"CHARTS GENERATED:\n")
-                for chart in charts:
+                for chart in charts_list:
                     f.write(f"- {chart}\n")
         
         return json.dumps({

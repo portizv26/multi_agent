@@ -1,7 +1,7 @@
 from agents import Agent, ModelSettings
 from utils import load_prompt, DISCLAIMER
 
-MODEL_PLANNER = "gpt-4o-mini"
+MODEL_PLANNER = "gpt-4.1"
 
 def build_planner_agent():
     return Agent(

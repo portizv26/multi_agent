@@ -2,7 +2,7 @@ from agents import Agent, ModelSettings
 from utils import load_prompt, DISCLAIMER
 from tools import get_report_generation_tools
 
-MODEL_REPORT_GENERATOR = "gpt-4o-mini"
+MODEL_REPORT_GENERATOR = "gpt-4.1"
 
 def build_report_generator_agent():
     report_tools = get_report_generation_tools()

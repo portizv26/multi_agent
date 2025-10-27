@@ -2,7 +2,7 @@ from agents import Agent, ModelSettings
 from utils import load_prompt, DISCLAIMER
 from tools import get_data_analysis_tools
 
-MODEL_DATA_ANALYST = "gpt-4o-mini"
+MODEL_DATA_ANALYST = "gpt-4.1"
 
 def build_data_analyst_agent():
     data_tools = get_data_analysis_tools()

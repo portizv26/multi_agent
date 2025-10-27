@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import re
 from pathlib import Path
 from agents import Runner, add_trace_processor, trace, OpenAIConversationsSession
 from agents.tracing.processors import BatchTraceProcessor
@@ -12,6 +13,69 @@ from dotenv import load_dotenv
 load_dotenv()
 
 add_trace_processor(BatchTraceProcessor(FileSpanExporter()))
+
+
+def is_english(text: str) -> bool:
+    """
+    Simple heuristic to detect if text is likely in English.
+    Returns True if text appears to be English, False otherwise.
+    """
+    # Common English words that rarely appear in Spanish
+    english_indicators = [
+        'the', 'and', 'are', 'you', 'for', 'any', 'can', 'have', 'this', 'with',
+        'from', 'they', 'been', 'said', 'each', 'which', 'their', 'what', 'will',
+        'about', 'if', 'up', 'out', 'time', 'there', 'year', 'so', 'think'
+    ]
+    
+    # Spanish words that rarely appear in English
+    spanish_indicators = [
+        'el', 'la', 'de', 'que', 'y', 'es', 'en', 'un', 'se', 'no', 'te', 'lo',
+        'le', 'da', 'su', 'por', 'son', 'con', 'para', 'al', 'del', 'está',
+        'pero', 'sus', 'las', 'una', 'como', 'qué', 'sí', 'cómo', 'dónde'
+    ]
+    
+    # Convert to lowercase and split into words
+    words = re.findall(r'\b\w+\b', text.lower())
+    
+    # Count indicators
+    english_count = sum(1 for word in words if word in english_indicators)
+    spanish_count = sum(1 for word in words if word in spanish_indicators)
+    
+    # If we have strong indicators, use them
+    if english_count > 0 and spanish_count == 0:
+        return True
+    elif spanish_count > 0 and english_count == 0:
+        return False
+    
+    # Fallback: check for common English patterns
+    english_patterns = [
+        r'\bwhat\s+(is|are)\b',
+        r'\bhow\s+(to|can|do)\b', 
+        r'\bshow\s+me\b',
+        r'\bcan\s+you\b',
+        r'\bi\s+(need|want|have)\b'
+    ]
+    
+    spanish_patterns = [
+        r'\b¿.*\?\b',
+        r'\bqué\s+(es|son)\b',
+        r'\bcómo\s+\w+\b',
+        r'\bmuéstrame\b',
+        r'\bpuedes\b',
+        r'\bnecesito\b'
+    ]
+    
+    for pattern in english_patterns:
+        if re.search(pattern, text.lower()):
+            return True
+            
+    for pattern in spanish_patterns:
+        if re.search(pattern, text.lower()):
+            return False
+    
+    # Default to English if uncertain (conservative approach)
+    return True
+
 
 class MaintenanceChatbot:
     """
@@ -50,7 +114,7 @@ class MaintenanceChatbot:
             print(f"❌ Failed to load data from S3: {e}")
             return False
     
-    async def chat(self, user_message: str, max_turns: int = 20, timeout: int = 600):
+    async def chat(self, user_message: str, max_turns: int = 30, timeout: int = 600):
         """
         Process a user message and return the agent's response with translation support.
         
@@ -72,41 +136,49 @@ class MaintenanceChatbot:
             metadata={"user_message": user_message[:512]}
         ) as workflow_trace:
             try:
-                # Step 1: Detect language and translate to English if needed
-                translated_input_response = await asyncio.wait_for(
-                    Runner.run(
-                        self.bundle.translator,
-                        f"detect_and_translate_to_english: {user_message}",
-                        session=self.session,
-                        max_turns=3
-                    ),
-                    timeout=30
-                )
-                
-                # Extract the English text and detected language
-                translation_result = translated_input_response.final_output if hasattr(translated_input_response, 'final_output') else str(translated_input_response)
-                
-                # Parse the translation result to get English text and original language
-                if "Original language:" in translation_result and "English text:" in translation_result:
-                    lines = translation_result.split('\n')
-                    original_language = None
-                    english_text = None
-                    
-                    for line in lines:
-                        if line.startswith("Original language:"):
-                            original_language = line.replace("Original language:", "").strip()
-                        elif line.startswith("English text:"):
-                            english_text = line.replace("English text:", "").strip()
-                    
-                    # Use English text for processing
-                    processing_message = english_text if english_text else user_message
-                    print(f"🌐 Detected language: {original_language}")
-                    if original_language and original_language.lower() != 'english':
-                        print(f"🔄 Translated to English: {processing_message}")
-                else:
-                    # Fallback if translation parsing fails
+                # Step 1: Check if translation is needed using simple language detection
+                if is_english(user_message):
+                    # Message is already in English, skip translation
                     processing_message = user_message
                     original_language = "english"
+                    print(f"🌐 Detected language: English (no translation needed)")
+                else:
+                    # Message appears to be non-English, use translator for detection and translation
+                    print(f"🌐 Non-English text detected, calling translator...")
+                    translated_input_response = await asyncio.wait_for(
+                        Runner.run(
+                            self.bundle.translator,
+                            f"detect_and_translate_to_english: {user_message}",
+                            session=self.session,
+                            max_turns=5
+                        ),
+                        timeout=30
+                    )
+                    
+                    # Extract the English text and detected language
+                    translation_result = translated_input_response.final_output if hasattr(translated_input_response, 'final_output') else str(translated_input_response)
+                    
+                    # Parse the translation result to get English text and original language
+                    if "Original language:" in translation_result and "English text:" in translation_result:
+                        lines = translation_result.split('\n')
+                        original_language = None
+                        english_text = None
+                        
+                        for line in lines:
+                            if line.startswith("Original language:"):
+                                original_language = line.replace("Original language:", "").strip()
+                            elif line.startswith("English text:"):
+                                english_text = line.replace("English text:", "").strip()
+                        
+                        # Use English text for processing
+                        processing_message = english_text if english_text else user_message
+                        print(f"🌐 Detected language: {original_language}")
+                        if original_language and original_language.lower() != 'english':
+                            print(f"🔄 Translated to English: {processing_message}")
+                    else:
+                        # Fallback if translation parsing fails
+                        processing_message = user_message
+                        original_language = "english"
                 
                 # Step 2: Process with Head Maintenance
                 response = await asyncio.wait_for(
@@ -187,8 +259,6 @@ async def run_interactive_demo():
     if not data_loaded:
         print("⚠️ Continuing without data - limited functionality available")
     
-    today_str = datetime.date.today().strftime("%B %d, %Y")
-    
     print("\n" + "="*60)
     print("🔧 MAINTENANCE ANALYSIS CHATBOT")
     print("="*60)
@@ -198,7 +268,7 @@ async def run_interactive_demo():
     
     # Example conversation flow
     conversations = [
-        f"Provide a summary of the last maintenance alert occured in our mining truck fleet., Include any relevant details and recommendations.",
+        f"Provide a summary of the last maintenance alert occured in our mining truck fleet. Include any relevant details and recommendations.",
         "Can you create a visualization of the elements of this alert?",
         "Use different color schemes to highlight critical issues.",
         "What are your top 3 maintenance recommendations based on this data?",
@@ -207,7 +277,7 @@ async def run_interactive_demo():
     
     for user_msg in conversations:
         response = await chatbot.chat(user_msg)
-        print()
+        print(response)
         await asyncio.sleep(1)  # Brief pause between turns
     
     # Show conversation history
