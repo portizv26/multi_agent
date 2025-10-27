@@ -19,6 +19,11 @@ reportlab>=4.0.0
 # OpenAI API
 openai>=1.0.0
 
+# Testing framework
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
+pytest-cov>=4.0.0
+
 # Additional utilities
 pathlib2>=2.3.0  # For older Python versions
 

@@ -2,6 +2,44 @@
 
 A sophisticated AI-powered maintenance analysis chatbot for mining operations, designed to analyze sensor data from mining trucks and provide actionable maintenance insights through natural conversation.
 
+## 🚀 Quick Start
+
+### 1. Setup Environment
+
+```bash
+# Navigate to project directory
+cd "c:\Users\patri\Coddi\Proyectos\AgentTest\4.try\multi_agent"
+
+# Create .env file from template
+cp .env.template .env
+
+# Edit .env and add your credentials:
+# - OPENAI_API_KEY
+# - BUCKET_NAME, ACCESS_KEY, SECRET_KEY (for S3)
+```
+
+### 2. Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Run Examples
+
+```bash
+# Interactive chatbot demo
+python chatbot_examples.py
+
+# Single question mode  
+python main.py
+
+# Web API mode
+python flask_integration.py
+
+# Run tests
+python -m pytest tests/
+```
+
 ## System Overview
 
 This system implements a **conversational multi-agent chatbot** with session memory, allowing natural back-and-forth interactions while maintaining context across the conversation.
@@ -10,13 +48,12 @@ This system implements a **conversational multi-agent chatbot** with session mem
 
 ✅ **Session Memory**: Maintains conversation context across multiple turns using `OpenAIConversationsSession`
 
-✅ **Dynamic Code Execution**: Data Analyst has **two execution options** for maximum flexibility
+✅ **Dual Code Execution**: Data Analyst has **two execution options** for maximum flexibility
    - **Local Execution** (`execute_python_code`): Fast, iterative analysis for exploration and simple tasks
    - **Cloud Execution** (`run_code_interpreter`): Complex multi-step analysis leveraging OpenAI Code Interpreter
    - No hardcoded schema assumptions - explores data structure first
    - Full access to pandas, numpy, matplotlib, seaborn
    - Adapts to any data structure in the parquet files
-   - See [DUAL_CODE_EXECUTION.md](DUAL_CODE_EXECUTION.md) for details
 
 ✅ **Adaptive Responses**: Responds appropriately to different request types:
    - Quick factual questions → Concise answers
@@ -38,6 +75,46 @@ This system implements a **conversational multi-agent chatbot** with session mem
 4. **Data Analyst Agent**: Performs statistical analysis and creates visualizations
 5. **Technical Expert Agent**: Provides technical expertise on equipment condition
 6. **Report Generator Agent**: Creates professional maintenance reports
+
+## 💬 Usage Patterns
+
+### Basic Chatbot Usage
+
+```python
+from main import MaintenanceChatbot
+import asyncio
+
+async def main():
+    # Create chatbot instance
+    bot = MaintenanceChatbot()
+    await bot.initialize()
+    await bot.load_data()  # Pulls from S3
+    
+    # Conversational interaction with memory
+    await bot.chat("How many alerts do we have?")
+    await bot.chat("Which truck has the most?")  # Remembers context!
+    await bot.chat("Create a chart of that")
+    
+    # Get conversation history
+    history = await bot.get_conversation_history()
+    print(f"Total messages: {len(history)}")
+    
+    # Clear and start fresh
+    await bot.clear_conversation()
+
+asyncio.run(main())
+```
+
+### Web API Usage (Flask)
+
+```bash
+python flask_integration.py
+
+# POST /api/chat
+curl -X POST http://localhost:5000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Show me alert trends for hydraulic systems"}'
+```
 
 ### Data Flow
 
@@ -190,48 +267,127 @@ Bot: [Runs full analysis with Planner → Parallel specialists → Creates PDF r
 "I've completed a comprehensive analysis. Key findings: [summary]. The detailed report has been saved as maintenance_report_20251024_143022.pdf with all visualizations and recommendations."
 ```
 
+## 📁 Project Structure
+
 ```
 4.try/multi_agent/
-├── main.py                          # Main execution script
+├── main.py                          # MaintenanceChatbot class and entry point
+├── chatbot_examples.py              # Interactive usage examples
+├── flask_integration.py             # REST API implementation
 ├── data_manager.py                  # S3 data synchronization
 ├── utils.py                         # Shared utilities
 ├── tools.py                         # Data analysis and reporting tools
 ├── requirements.txt                 # Python dependencies
 ├── .env.template                    # Environment variables template
+├── tests/                           # Test suite
+│   ├── test_system.py              # Core system tests
+│   ├── test_enhanced_system.py     # Enhanced functionality tests
+│   └── test_report_generation.py   # Report generation tests
 ├── maintenance_agents/              # Agent definitions
 │   ├── config.py                    # Agent configuration and bundling
 │   ├── head_maintenance.py          # Main orchestrator agent
 │   ├── planner.py                   # Analysis planning agent
 │   ├── data_analyst.py              # Data analysis specialist
 │   ├── technical_expert.py          # Technical expertise agent
+│   ├── translator.py                # Translation capabilities
 │   └── report_generator.py          # Report creation agent
 ├── prompts/                         # Agent instruction prompts
 │   ├── head_maintenance_base.md
 │   ├── planner_base.md
 │   ├── data_analyst_base.md
 │   ├── technical_expert_base.md
-│   └── report_generator_base.md
+│   ├── translator_base.md
+│   ├── report_generator_base.md
+│   └── code_interpreter.md
 ├── data/                            # Local data storage (created automatically)
+├── logs/                            # Agent execution traces
+│   └── agent_traces.jsonl
 └── outputs/                         # Generated reports and visualizations
 ```
 
-## Key Capabilities
+## 🔧 Key Capabilities
 
-### Code Execution for Data Analysis
-- `execute_python_code(code, description)`: Execute custom Python code for data analysis
-  - Full access to pandas, numpy, matplotlib, seaborn
-  - Automatic environment setup with data and output paths
-  - 60-second timeout for safety
-  - No hardcoded schema assumptions - discovers data structure dynamically
+### Dual Code Execution System
 
-### Report Generation Tools
-- `create_maintenance_report()`: Professional PDF/text report generation
+The Data Analyst agent has **two tools** for executing Python code:
 
-### Parallel Processing
-- Data Analyst and Technical Expert can run simultaneously
-- Optimized for efficiency and comprehensive analysis
+#### 1. `execute_python_code` - Local Execution
+- **Purpose**: Fast, iterative analysis for exploration and simple tasks
+- **Characteristics**: Runs locally, 60-second timeout, immediate results
+- **Best For**: Data exploration, quick aggregations, simple visualizations
 
-## Customization
+#### 2. `run_code_interpreter` - Cloud Execution (OpenAI)
+- **Purpose**: Complex, multi-step analysis leveraging OpenAI's code generation
+- **Characteristics**: Runs in OpenAI's cloud environment, comprehensive analysis
+- **Best For**: Advanced machine learning, complex visualizations, iterative problem-solving
+
+### Smart Response System
+
+The chatbot adapts its behavior based on request type:
+
+- **Quick Questions** → Brief, direct answers
+- **Follow-up Questions** → Context-aware responses using session memory
+- **Analysis Requests** → Custom code execution with findings
+- **Comprehensive Requests** → Full multi-agent analysis with PDF reports
+
+### Agent Output Visibility
+
+Each agent provides distinctive output with icons for easy tracking:
+
+```
+📋 Planner Agent Starting...
+📊 Data Analyst Agent Starting...
+🔧 Technical Expert Agent Starting...
+📄 Report Generator Agent Starting...
+👷 Head Maintenance coordinating...
+```
+
+## 📊 Data Schema
+
+The system works with two main data sources:
+
+### alerts_data.parquet (9 columns)
+- AlertID, Unit, Trigger, Context, Engineer, Technician, Fecha, System, SubSystem
+
+### alerts_detail.parquet (7 columns)  
+- AlertID, Unit, Trigger, Variable, Tipo, ValorTendencia, Fecha
+
+## 🧪 Testing
+
+Run the test suite to verify system functionality:
+
+```bash
+# Run all tests
+python -m pytest tests/ -v
+
+# Run specific test files
+python tests/test_system.py
+python tests/test_enhanced_system.py
+python tests/test_report_generation.py
+```
+
+### Test Coverage
+
+- **System Tests**: Basic chatbot initialization and session memory
+- **Enhanced Tests**: Visualization capabilities and translation features
+- **Report Tests**: PDF generation and concise reporting functionality
+
+## 🔄 Recent Enhancements
+
+### Code Cleanup (Completed)
+- ❌ **Removed hardcoded data analysis tools** with schema assumptions
+- ✅ **Added flexible code execution** that adapts to any data structure
+- ✅ **Improved agent coordination** with better output visibility
+
+### Data Schema Documentation
+- ✅ **Added comprehensive schema docs** to agent prompts
+- ✅ **Improved data context** for better analysis accuracy
+
+### Agent Output Visibility
+- ✅ **Added console output** with distinctive agent icons
+- ✅ **Better workflow tracking** for debugging and monitoring
+
+## 🛠️ Customization
 
 ### Adding New Capabilities
 1. **Add new tools** to `tools.py` (e.g., additional execution environments, data sources)
@@ -251,33 +407,54 @@ Bot: [Runs full analysis with Planner → Parallel specialists → Creates PDF r
 2. Modify tools to work with additional data sources
 3. Update agent prompts to incorporate new data types
 
-## Dependencies
+## 📋 Agent Tools Reference
 
-- **Core**: agents framework, OpenAI API
-- **Data**: pandas, numpy, boto3, requests
-- **Visualization**: matplotlib, seaborn
-- **Reporting**: reportlab (optional, falls back to text)
-- **Configuration**: python-dotenv
+### Planner Agent
+- **Role**: Creates comprehensive analysis plans
+- **Tools**: None (reasoning only)
+- **Capabilities**: Breaks down complex requests, prioritizes tasks
 
-## Additional Documentation
+### Data Analyst Agent  
+- **Role**: Statistical analysis and visualizations
+- **Tools**: `execute_python_code`, `run_code_interpreter`, `get_data_info`
+- **Pre-imported Libraries**: pandas, numpy, matplotlib, seaborn
 
-For more detailed information, see:
+### Technical Expert Agent
+- **Role**: Equipment expertise and maintenance recommendations
+- **Tools**: `execute_python_code`, `get_data_info`
+- **Specialization**: Equipment condition assessment, safety protocols
 
-- **[QUICKSTART.md](QUICKSTART.md)** - Quick setup and usage guide
-- **[DUAL_CODE_EXECUTION.md](DUAL_CODE_EXECUTION.md)** - Guide to local vs cloud code execution
-- **[CODE_EXECUTION_EXAMPLE.md](CODE_EXECUTION_EXAMPLE.md)** - Detailed local execution examples
-- **[CLEANUP_SUMMARY.md](CLEANUP_SUMMARY.md)** - History of code cleanup and refactoring
-- **[CHANGES.md](CHANGES.md)** - Complete changelog of all modifications
+### Report Generator Agent
+- **Role**: Professional report creation
+- **Tools**: `create_maintenance_report`
+- **Output**: PDF reports with executive summaries, findings, recommendations
 
-## Safety and Compliance
+### Translator Agent
+- **Role**: Multi-language support
+- **Tools**: Translation capabilities for international operations
+
+## 📦 Dependencies
+
+```json
+{
+  "core": ["agents-framework", "openai"],
+  "data": ["pandas", "numpy", "boto3", "requests"],
+  "visualization": ["matplotlib", "seaborn"], 
+  "reporting": ["reportlab"],
+  "configuration": ["python-dotenv"],
+  "web": ["flask", "flask-cors"]
+}
+```
+
+## 🔒 Safety and Compliance
 
 The system includes built-in safety considerations:
 - All recommendations prioritize worker safety
-- Compliance with mining industry standards
+- Compliance with mining industry standards  
 - Clear risk assessment and prioritization
 - Professional disclaimers in all outputs
 
-## Support and Troubleshooting
+## 🆘 Support and Troubleshooting
 
 ### Common Issues
 
@@ -288,6 +465,35 @@ The system includes built-in safety considerations:
 
 ### Logging and Debugging
 
-- Trace information is exported to `outputs/trace.json`
+- Trace information is exported to `logs/agent_traces.jsonl`
 - Console output provides workflow progress updates
 - Error messages include specific guidance for resolution
+
+## 📚 Development History
+
+This system has evolved through several iterations:
+
+1. **Initial Implementation**: Basic multi-agent architecture
+2. **Code Cleanup**: Removed hardcoded analysis tools, added flexible execution
+3. **Enhanced Capabilities**: Added dual execution modes and improved visualizations
+4. **Session Memory**: Implemented conversational context across turns
+5. **Testing Structure**: Organized comprehensive test suite
+
+---
+
+## License
+
+This project is part of a mining operations maintenance system. For licensing and usage rights, please contact the project maintainers.
+
+## Contributing
+
+To contribute to this project:
+1. Fork the repository
+2. Create a feature branch
+3. Add tests for new functionality
+4. Ensure all tests pass
+5. Submit a pull request with detailed description
+
+---
+
+*Last Updated: October 2025*
