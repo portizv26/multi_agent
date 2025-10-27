@@ -1,0 +1,184 @@
+import datetime
+import json
+import os
+from pathlib import Path
+from agents import Runner, add_trace_processor, trace, OpenAIConversationsSession
+from agents.tracing.processors import BatchTraceProcessor
+from utils import FileSpanExporter, output_file
+from maintenance_agents.config import build_maintenance_agents
+from data_manager import DataManager
+import asyncio
+from dotenv import load_dotenv
+load_dotenv()
+
+add_trace_processor(BatchTraceProcessor(FileSpanExporter()))
+
+class MaintenanceChatbot:
+    """
+    Maintenance analysis chatbot with session memory.
+    Handles both conversational interactions and comprehensive report generation.
+    """
+    
+    def __init__(self):
+        self.session = OpenAIConversationsSession()
+        self.data_manager = DataManager()
+        self.bundle = None
+        self.data_loaded = False
+        
+    async def initialize(self):
+        """Initialize the chatbot and load data."""
+        if "OPENAI_API_KEY" not in os.environ:
+            raise EnvironmentError("OPENAI_API_KEY not set — set it as an environment variable before running.")
+        
+        # Build agent bundle
+        self.bundle = build_maintenance_agents()
+        print("✅ Maintenance agents initialized")
+        
+    async def load_data(self, force_reload=False):
+        """Load data from S3 if not already loaded."""
+        if self.data_loaded and not force_reload:
+            print("📊 Using previously loaded data")
+            return True
+            
+        print("📊 Pulling latest data from S3...")
+        try:
+            alerts_df, alerts_details_df = await self.data_manager.pull_latest_data()
+            print(f"✅ Data loaded successfully: {len(alerts_df)} alerts, {len(alerts_details_df)} detail records")
+            self.data_loaded = True
+            return True
+        except Exception as e:
+            print(f"❌ Failed to load data from S3: {e}")
+            return False
+    
+    async def chat(self, user_message: str, max_turns: int = 20, timeout: int = 600):
+        """
+        Process a user message and return the agent's response.
+        
+        Args:
+            user_message: The user's question or request
+            max_turns: Maximum number of agent turns
+            timeout: Timeout in seconds
+            
+        Returns:
+            The agent's response as a string
+        """
+        if not self.bundle:
+            await self.initialize()
+        
+        print(f"\n💬 User: {user_message}")
+        
+        with trace(
+            "Maintenance Chat Turn",
+            metadata={"user_message": user_message[:512]}
+        ) as workflow_trace:
+            try:
+                response = await asyncio.wait_for(
+                    Runner.run(
+                        self.bundle.head_maintenance, 
+                        user_message, 
+                        session=self.session,
+                        max_turns=max_turns
+                    ),
+                    timeout=timeout
+                )
+                
+                agent_response = response.final_output if hasattr(response, 'final_output') else str(response)
+                print(f"🤖 Assistant: {agent_response[:200]}{'...' if len(agent_response) > 200 else ''}")
+                
+                return agent_response
+                
+            except asyncio.TimeoutError:
+                error_msg = f"⏱️ Request timed out after {timeout} seconds."
+                print(error_msg)
+                return error_msg
+            except Exception as e:
+                error_msg = f"❌ Error processing request: {str(e)}"
+                print(error_msg)
+                return error_msg
+    
+    async def get_conversation_history(self, limit: int = None):
+        """
+        Get conversation history.
+        
+        Args:
+            limit: Number of recent messages to retrieve (None for all)
+            
+        Returns:
+            List of conversation messages
+        """
+        return await self.session.get_items(limit=limit)
+    
+    async def clear_conversation(self):
+        """Clear the conversation history and start fresh."""
+        self.session = OpenAIConversationsSession()
+        print("🗑️ Conversation history cleared")
+
+
+async def run_interactive_demo():
+    """Run an interactive demo of the maintenance chatbot."""
+    chatbot = MaintenanceChatbot()
+    await chatbot.initialize()
+    
+    # Load data once at startup
+    data_loaded = await chatbot.load_data()
+    if not data_loaded:
+        print("⚠️ Continuing without data - limited functionality available")
+    
+    today_str = datetime.date.today().strftime("%B %d, %Y")
+    
+    print("\n" + "="*60)
+    print("🔧 MAINTENANCE ANALYSIS CHATBOT")
+    print("="*60)
+    print("\nThis chatbot maintains conversation context across turns.")
+    print("You can ask follow-up questions, request clarifications,")
+    print("or ask for comprehensive reports.\n")
+    
+    # Example conversation flow
+    conversations = [
+        f"Provide a summary of the last maintenance alert occured in our mining truck fleet., Include any relevant details and recommendations.",
+        "Can you create a visualization of the elements of this alert?",
+        "What are your top 3 maintenance recommendations based on this data?",
+    ]
+    
+    for user_msg in conversations:
+        response = await chatbot.chat(user_msg)
+        print()
+        await asyncio.sleep(1)  # Brief pause between turns
+    
+    # Show conversation history
+    print("\n" + "="*60)
+    print("📋 CONVERSATION SUMMARY")
+    print("="*60)
+    history = await chatbot.get_conversation_history(limit=6)
+    print(f"Total messages in conversation: {len(await chatbot.get_conversation_history())}")
+    print(f"\nShowing last {len(history)} messages:")
+    for i, msg in enumerate(history, 1):
+        role = msg.get("role", "unknown")
+        content = msg.get("content", "")
+        if isinstance(content, list):
+            # Handle complex content structure
+            content = str(content)[:100]
+        print(f"  {i}. {role}: {content[:80]}{'...' if len(str(content)) > 80 else ''}")
+
+
+async def run_single_interaction():
+    """Run a single maintenance analysis interaction."""
+    chatbot = MaintenanceChatbot()
+    await chatbot.initialize()
+    await chatbot.load_data()
+    
+    today_str = datetime.date.today().strftime("%B %d, %Y")
+    question = (
+        # f"Today is {today_str}. "
+        "Provide a summary of the last maintenance alert occured in our mining truck fleet."
+        " Include any relevant details and recommendations."
+    )
+    
+    response = await chatbot.chat(question)
+    return response
+
+
+if __name__ == "__main__":
+    # Choose which mode to run:
+    asyncio.run(run_interactive_demo())  # For multi-turn conversation demo
+    # asyncio.run(run_single_interaction())  # For single question mode

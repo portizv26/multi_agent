@@ -1,0 +1,14 @@
+from agents import Agent, ModelSettings
+from utils import load_prompt, DISCLAIMER
+
+
+def build_planner_agent():
+    return Agent(
+        name="Maintenance Planner Agent",
+        instructions=(
+            load_prompt("planner_base.md") + DISCLAIMER
+        ),
+        model="gpt-4.1",
+        tools=[],
+        model_settings=ModelSettings(temperature=0.1)
+    )
