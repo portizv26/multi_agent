@@ -52,7 +52,7 @@ class MaintenanceChatbot:
     
     async def chat(self, user_message: str, max_turns: int = 20, timeout: int = 600):
         """
-        Process a user message and return the agent's response.
+        Process a user message and return the agent's response with translation support.
         
         Args:
             user_message: The user's question or request
@@ -72,10 +72,47 @@ class MaintenanceChatbot:
             metadata={"user_message": user_message[:512]}
         ) as workflow_trace:
             try:
+                # Step 1: Detect language and translate to English if needed
+                translated_input_response = await asyncio.wait_for(
+                    Runner.run(
+                        self.bundle.translator,
+                        f"detect_and_translate_to_english: {user_message}",
+                        session=self.session,
+                        max_turns=3
+                    ),
+                    timeout=30
+                )
+                
+                # Extract the English text and detected language
+                translation_result = translated_input_response.final_output if hasattr(translated_input_response, 'final_output') else str(translated_input_response)
+                
+                # Parse the translation result to get English text and original language
+                if "Original language:" in translation_result and "English text:" in translation_result:
+                    lines = translation_result.split('\n')
+                    original_language = None
+                    english_text = None
+                    
+                    for line in lines:
+                        if line.startswith("Original language:"):
+                            original_language = line.replace("Original language:", "").strip()
+                        elif line.startswith("English text:"):
+                            english_text = line.replace("English text:", "").strip()
+                    
+                    # Use English text for processing
+                    processing_message = english_text if english_text else user_message
+                    print(f"🌐 Detected language: {original_language}")
+                    if original_language and original_language.lower() != 'english':
+                        print(f"🔄 Translated to English: {processing_message}")
+                else:
+                    # Fallback if translation parsing fails
+                    processing_message = user_message
+                    original_language = "english"
+                
+                # Step 2: Process with Head Maintenance
                 response = await asyncio.wait_for(
                     Runner.run(
                         self.bundle.head_maintenance, 
-                        user_message, 
+                        processing_message, 
                         session=self.session,
                         max_turns=max_turns
                     ),
@@ -83,9 +120,35 @@ class MaintenanceChatbot:
                 )
                 
                 agent_response = response.final_output if hasattr(response, 'final_output') else str(response)
-                print(f"🤖 Assistant: {agent_response[:200]}{'...' if len(agent_response) > 200 else ''}")
                 
-                return agent_response
+                # Step 3: Translate response back to original language if needed
+                if original_language and original_language.lower() != 'english':
+                    translate_back_response = await asyncio.wait_for(
+                        Runner.run(
+                            self.bundle.translator,
+                            f"translate_to_target_language: {agent_response} | target_language: {original_language}",
+                            session=self.session,
+                            max_turns=3
+                        ),
+                        timeout=30
+                    )
+                    
+                    final_response = translate_back_response.final_output if hasattr(translate_back_response, 'final_output') else str(translate_back_response)
+                    
+                    # Extract translated text
+                    if "Translated text:" in final_response:
+                        for line in final_response.split('\n'):
+                            if line.startswith("Translated text:"):
+                                final_response = line.replace("Translated text:", "").strip()
+                                break
+                    
+                    print(f"🔄 Translated back to {original_language}: {final_response[:200]}{'...' if len(final_response) > 200 else ''}")
+                else:
+                    final_response = agent_response
+                
+                print(f"🤖 Assistant: {final_response[:200]}{'...' if len(final_response) > 200 else ''}")
+                
+                return final_response
                 
             except asyncio.TimeoutError:
                 error_msg = f"⏱️ Request timed out after {timeout} seconds."
@@ -137,7 +200,9 @@ async def run_interactive_demo():
     conversations = [
         f"Provide a summary of the last maintenance alert occured in our mining truck fleet., Include any relevant details and recommendations.",
         "Can you create a visualization of the elements of this alert?",
+        "Use different color schemes to highlight critical issues.",
         "What are your top 3 maintenance recommendations based on this data?",
+        "Summarize your findings in a concise report.",
     ]
     
     for user_msg in conversations:

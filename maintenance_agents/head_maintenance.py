@@ -15,6 +15,7 @@ AGENT_ICONS = {
     'head_maintenance': '👷'
 }
 
+MODEL_HEAD_MAINTENANCE = "gpt-4.1"
 
 class AnalysisRequestInput(BaseModel):
     section: str  # e.g., 'planner', 'data_analyst', 'technical_expert', 'report_generator'
@@ -88,7 +89,7 @@ def build_head_maintenance_agent(planner, data_analyst, technical_expert, report
         instructions=(
             load_prompt("head_maintenance_base.md") + DISCLAIMER
         ),
-        model="gpt-4.1",
+        model=MODEL_HEAD_MAINTENANCE,
         tools=[
             planner_tool, 
             data_analyst_tool, 

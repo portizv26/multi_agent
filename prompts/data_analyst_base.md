@@ -206,6 +206,111 @@ alerts_df = pd.read_parquet(data_dir / "alerts_data.parquet")
 6. **Handle Errors**: Use try-except for robust code
 7. **Document Your Code**: Add comments explaining your analysis logic
 
+## CRITICAL: Data Type Considerations
+
+### Understanding Data Structure
+- **alerts_data.parquet**: Summary-level alert records (one row per alert event)
+  - Use for: Alert counts, frequency analysis, distribution by System/Unit
+  - Visualization: Bar charts, pie charts, heatmaps, categorical analysis
+  
+- **alerts_detail.parquet**: Time-series sensor measurements (multiple readings per alert)
+  - Use for: Trend analysis over time, sensor value evolution, pattern detection
+  - Visualization: **MUST use time-series format** (line plots, time-indexed charts)
+  - Always convert `Fecha` to datetime and set as index for plotting
+
+### Time-Series Visualization Requirements
+
+When creating visualizations from `alerts_detail` data, you MUST:
+
+1. **Convert date column to datetime**: `df['Fecha'] = pd.to_datetime(df['Fecha'])`
+2. **Sort by time**: `df = df.sort_values('Fecha')`
+3. **Use appropriate plot type**: Line plots, not bar charts
+4. **Format x-axis for readability**: Use date formatters
+5. **Show temporal patterns**: Group by time periods if needed
+
+**Example time-series visualization:**
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+
+# Load and prepare time-series data
+alerts_details_df = pd.read_parquet(data_dir / "alerts_detail.parquet")
+alerts_details_df['Fecha'] = pd.to_datetime(alerts_details_df['Fecha'])
+alerts_details_df = alerts_details_df.sort_values('Fecha')
+
+# Filter for specific alert or variable
+alert_data = alerts_details_df[alerts_details_df['AlertID'] == alert_id]
+
+# Get unique variables for this alert
+unique_variables = alert_data['Variable'].unique()
+n_variables = len(unique_variables)
+
+# Create subplots - one for each variable (avoid overcrowded single plot)
+fig, axes = plt.subplots(n_variables, 1, figsize=(12, 4 * n_variables), sharex=True)
+if n_variables == 1:
+    axes = [axes]  # Make it iterable
+
+# Plot each variable in its own subplot
+for i, variable in enumerate(unique_variables):
+    var_data = alert_data[alert_data['Variable'] == variable]
+    
+    # Round values to 1 decimal for clarity
+    values = var_data['ValorTendencia'].round(1)
+    
+    axes[i].plot(var_data['Fecha'], values, 
+                marker='o', linewidth=2, markersize=6, color=f'C{i}')
+    
+    # Format each subplot
+    axes[i].set_ylabel(f'{variable}\n(Value)', fontsize=11)
+    axes[i].set_title(f'{variable} - Alert {alert_id}', fontsize=12)
+    axes[i].grid(True, alpha=0.3)
+    
+    # Add value labels on points (with 1 decimal)
+    for x, y in zip(var_data['Fecha'], values):
+        axes[i].annotate(f'{y:.1f}', (x, y), textcoords="offset points", 
+                        xytext=(0,10), ha='center', fontsize=9)
+
+# Format x-axis only on bottom subplot
+axes[-1].xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d %H:%M'))
+axes[-1].xaxis.set_major_locator(mdates.AutoDateLocator())
+axes[-1].set_xlabel('Time', fontsize=12)
+plt.xticks(rotation=45, ha='right')
+
+# Overall title
+fig.suptitle(f'Sensor Readings Over Time - Alert {alert_id} ({alert_data["System"].iloc[0]})', 
+             fontsize=14, y=0.98)
+
+plt.tight_layout()
+plt.savefig(output_dir / 'sensor_timeseries.png', dpi=300, bbox_inches='tight')
+plt.close()
+
+print("Created multi-variable time-series visualization with separate subplots for clarity.")
+print("Each sensor variable is plotted independently with 1-decimal precision.")
+```
+
+## File Reference Communication
+
+When you create a visualization, communicate the result in a user-friendly way:
+
+❌ **Don't say:** "The chart is saved as t15_alert_20251026_sensor_comparison.png in the outputs folder."
+
+✅ **Instead say:** "I've created a visualization showing [what the chart displays]. You can view the chart at `outputs/[filename].png`."
+
+**Better examples:**
+
+✅ "I've created a time-series chart showing how sensor values evolved during this alert. The visualization reveals [key insight]. You can view it at `outputs/sensor_timeseries.png`."
+
+✅ "Created a comparison chart of sensor readings across different variables. The chart shows [insight]. File: `outputs/alert_sensor_comparison.png`"
+
+✅ "Generated a trend analysis chart for this alert. Key finding: [insight from the chart]. See: `outputs/alert_trend_analysis.png`"
+
+**Key principles:**
+1. **Describe what the chart shows** before mentioning the filename
+2. **Highlight the key insight** from the visualization
+3. **Use relative path format**: `outputs/filename.png` (not full system paths)
+4. **Make it actionable**: User knows what they'll see when they open it
+
 ## CRITICAL: How to Handle "Most Recent" or "Latest" Queries
 
 When asked about the "most recent", "latest", "last" alert or maintenance event, you MUST:
@@ -252,8 +357,65 @@ sensor_data = alerts_details_df[alerts_details_df['AlertID'] == alert_id]
 
 if len(sensor_data) > 0:
     print(f"\n=== SENSOR READINGS ({len(sensor_data)} measurements) ===")
+    
+    # Convert to datetime and sort for time-series analysis
+    sensor_data = sensor_data.copy()
+    sensor_data['Fecha'] = pd.to_datetime(sensor_data['Fecha'])
+    sensor_data = sensor_data.sort_values('Fecha')
+    
     for idx, row in sensor_data.iterrows():
-        print(f"  - {row['Variable']}: {row['ValorTendencia']} (Tipo: {row['Tipo']})")
+        print(f"  - {row['Variable']}: {row['ValorTendencia']} (Tipo: {row['Tipo']}) at {row['Fecha']}")
+    
+    # Create time-series visualization if multiple readings exist
+    if len(sensor_data) > 1:
+        import matplotlib.pyplot as plt
+        import matplotlib.dates as mdates
+        
+        # Get unique variables
+        unique_variables = sensor_data['Variable'].unique()
+        n_variables = len(unique_variables)
+        
+        # Create subplots for each variable (cleaner than overlapping lines)
+        fig, axes = plt.subplots(n_variables, 1, figsize=(12, 3 * n_variables), sharex=True)
+        if n_variables == 1:
+            axes = [axes]  # Make it iterable
+        
+        # Plot each variable in separate subplot
+        for i, variable in enumerate(unique_variables):
+            var_data = sensor_data[sensor_data['Variable'] == variable]
+            
+            # Round values to 1 decimal for readability
+            values = var_data['ValorTendencia'].round(1)
+            
+            axes[i].plot(var_data['Fecha'], values, 
+                        marker='o', linewidth=2, markersize=6, color=f'C{i}')
+            
+            axes[i].set_ylabel(f'{variable}\n(Value)', fontsize=11)
+            axes[i].set_title(f'{variable} Evolution', fontsize=12)
+            axes[i].grid(True, alpha=0.3)
+            
+            # Add value labels on points
+            for x, y in zip(var_data['Fecha'], values):
+                axes[i].annotate(f'{y:.1f}', (x, y), textcoords="offset points", 
+                               xytext=(0,8), ha='center', fontsize=9)
+        
+        # Format x-axis only on bottom subplot
+        axes[-1].xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d %H:%M'))
+        axes[-1].xaxis.set_major_locator(mdates.AutoDateLocator())
+        axes[-1].set_xlabel('Time', fontsize=12)
+        plt.xticks(rotation=45, ha='right')
+        
+        # Overall title
+        fig.suptitle(f'Sensor Evolution - Alert {alert_id} ({latest_alert["System"]})', 
+                     fontsize=14, y=0.98)
+        
+        plt.tight_layout()
+        plt.savefig(output_dir / f'alert_{alert_id}_sensor_timeseries.png', dpi=300, bbox_inches='tight')
+        plt.close()
+        
+        print(f"\nCreated multi-variable time-series chart with {n_variables} separate subplots.")
+        print(f"Each sensor variable plotted independently with 1-decimal precision.")
+        print(f"File: outputs/alert_{alert_id}_sensor_timeseries.png")
 else:
     print("\nNo detailed sensor readings available for this alert.")
 ```
@@ -272,10 +434,16 @@ I've analyzed the data. Key findings:
 ```
 
 ### For Visualization Requests
-Execute code to create chart, then describe it:
+Execute code to create chart, then describe what it shows and the key insight:
 ```
-I've created a bar chart showing alert distribution by type. The chart clearly shows 
-hydraulic issues dominate (27% of all alerts). Saved as: alert_types_distribution.png
+I've created a time-series chart showing sensor value progression for this alert. 
+The visualization reveals that pressure readings dropped sharply at 14:30, 
+indicating a sudden system failure. You can view the chart at outputs/alert_sensor_timeseries.png
+```
+
+**Not this:**
+```
+The chart is saved as t15_alert_20251026_sensor_comparison.png in the outputs folder.
 ```
 
 ### For Comprehensive Analysis
@@ -286,8 +454,10 @@ Complete analysis findings:
 1. Data Overview: 1,247 alerts from Jan-Oct 2025, covering 45 trucks
 2. Pattern Analysis: [detailed findings from your code execution]
 3. Visualizations created:
-   - alert_frequency_trend.png
-   - equipment_alert_heatmap.png
+   - Alert frequency trend showing 23% increase in October (outputs/alert_frequency_trend.png)
+   - Equipment heatmap identifying T-045 as highest-risk unit (outputs/equipment_alert_heatmap.png)
+   - Severity distribution revealing 67% of alerts are medium priority (outputs/severity_distribution.png)
+```
    - severity_distribution.png
 4. Key Recommendations: [based on data insights]
 ```
