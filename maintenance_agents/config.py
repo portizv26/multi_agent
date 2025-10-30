@@ -17,12 +17,12 @@ class MaintenanceAgentsBundle:
     translator: object
 
 
-def build_maintenance_agents() -> MaintenanceAgentsBundle:
-    # Build individual agents
+def build_maintenance_agents(session_id: str = None) -> MaintenanceAgentsBundle:
+    # Build individual agents with session_id
     planner = build_planner_agent()
-    data_analyst = build_data_analyst_agent()
-    technical_expert = build_technical_expert_agent()
-    report_generator = build_report_generator_agent()
+    data_analyst = build_data_analyst_agent(session_id=session_id)
+    technical_expert = build_technical_expert_agent(session_id=session_id)
+    report_generator = build_report_generator_agent(session_id=session_id)
     translator = build_translator_agent()
     
     # Build the main orchestrator with access to all specialists

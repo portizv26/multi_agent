@@ -3,7 +3,7 @@ from utils import load_prompt, DISCLAIMER
 
 MODEL_TECHNICAL_EXPERT = "gpt-4.1"
 
-def build_technical_expert_agent():
+def build_technical_expert_agent(session_id: str = None):
     return Agent(
         name="Technical Expert Agent",
         instructions=(

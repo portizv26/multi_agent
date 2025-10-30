@@ -82,12 +82,18 @@ def initialize_session_state():
         st.session_state.chat_history = []
     if 'processing' not in st.session_state:
         st.session_state.processing = False
+    if 'session_id' not in st.session_state:
+        # Get Streamlit's internal session ID
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        st.session_state.session_id = ctx.session_id if ctx else "default"
 
 
 async def init_chatbot():
     """Initialize the chatbot instance"""
     if st.session_state.chatbot is None:
-        st.session_state.chatbot = MaintenanceChatbot()
+        # Create chatbot with session-specific ID
+        st.session_state.chatbot = MaintenanceChatbot(session_id=st.session_state.session_id)
     
     if not st.session_state.initialized:
         with st.spinner("🔧 Initializing maintenance assistant..."):
@@ -103,17 +109,17 @@ async def load_data():
             st.session_state.data_loaded = True
 
 
-async def send_message(user_input: str):
-    """Send a message to the chatbot and get response"""
-    st.session_state.processing = True
-    
-    # Add user message to history
+def add_user_message(user_input: str):
+    """Add user message to chat history immediately"""
     st.session_state.chat_history.append({
         "role": "user",
         "content": user_input,
         "timestamp": datetime.now()
     })
-    
+
+
+async def get_assistant_response(user_input: str):
+    """Get response from chatbot and add to history"""
     # Get response from chatbot
     response = await st.session_state.chatbot.chat(user_input)
     
@@ -152,7 +158,8 @@ def display_chat_history():
 
 def display_generated_files():
     """Display links to generated reports and charts"""
-    outputs_dir = Path(__file__).parent.parent / "outputs"
+    # Use session-specific output directory
+    outputs_dir = Path(__file__).parent.parent / "outputs" / st.session_state.session_id
     if outputs_dir.exists():
         files = list(outputs_dir.glob("*"))
         if files:
@@ -297,13 +304,24 @@ def main():
                 )
         
         if submit_button and user_input:
-            asyncio.run(send_message(user_input))
+            # Add user message immediately
+            add_user_message(user_input)
+            st.session_state.processing = True
             st.rerun()
         
-        # Show processing indicator
+        # Get assistant response if processing
         if st.session_state.processing:
             with st.spinner("🤖 Processing your request..."):
-                pass
+                # Get the last user message
+                last_user_msg = None
+                for msg in reversed(st.session_state.chat_history):
+                    if msg["role"] == "user":
+                        last_user_msg = msg["content"]
+                        break
+                
+                if last_user_msg:
+                    asyncio.run(get_assistant_response(last_user_msg))
+                    st.rerun()
 
 
 if __name__ == "__main__":

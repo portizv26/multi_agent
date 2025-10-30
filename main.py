@@ -83,19 +83,25 @@ class MaintenanceChatbot:
     Handles both conversational interactions and comprehensive report generation.
     """
     
-    def __init__(self):
+    def __init__(self, session_id: str = None):
         self.session = OpenAIConversationsSession()
+        self.session_id = session_id or self.session._session_id
         self.data_manager = DataManager()
         self.bundle = None
         self.data_loaded = False
+        
+        # Create session-specific output directory
+        self.session_output_dir = Path("outputs") / self.session_id
+        self.session_output_dir.mkdir(parents=True, exist_ok=True)
+        print(f"📁 Session output directory: {self.session_output_dir}")
         
     async def initialize(self):
         """Initialize the chatbot and load data."""
         if "OPENAI_API_KEY" not in os.environ:
             raise EnvironmentError("OPENAI_API_KEY not set — set it as an environment variable before running.")
         
-        # Build agent bundle
-        self.bundle = build_maintenance_agents()
+        # Build agent bundle with session_id
+        self.bundle = build_maintenance_agents(session_id=self.session_id)
         print("✅ Maintenance agents initialized")
         
     async def load_data(self, force_reload=False):
@@ -315,5 +321,5 @@ async def run_single_interaction():
 
 if __name__ == "__main__":
     # Choose which mode to run:
-    asyncio.run(run_interactive_demo())  # For multi-turn conversation demo
-    # asyncio.run(run_single_interaction())  # For single question mode
+    # asyncio.run(run_interactive_demo())  # For multi-turn conversation demo
+    asyncio.run(run_single_interaction())  # For single question mode

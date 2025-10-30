@@ -4,8 +4,8 @@ from tools import get_data_analysis_tools
 
 MODEL_DATA_ANALYST = "gpt-4.1"
 
-def build_data_analyst_agent():
-    data_tools = get_data_analysis_tools()
+def build_data_analyst_agent(session_id: str = None):
+    data_tools = get_data_analysis_tools(session_id=session_id)
     
     return Agent(
         name="Data Analyst Agent",
