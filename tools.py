@@ -83,24 +83,24 @@ def make_execute_python_code(session_id: str = None):
             
         Example:
             code = '''
-import pandas as pd
-import matplotlib.pyplot as plt
+            import pandas as pd
+            import matplotlib.pyplot as plt
 
-# Load data - data_dir is already set, just use it
-alerts_df = pd.read_parquet(data_dir / "alerts_data.parquet")
+            # Load data - data_dir is already set, just use it
+            alerts_df = pd.read_parquet(data_dir / "alerts_data.parquet")
 
-# Analyze
-print(f"Total alerts: {{len(alerts_df)}}")
-print(f"Columns: {{list(alerts_df.columns)}}")
+            # Analyze
+            print(f"Total alerts: {{len(alerts_df)}}")
+            print(f"Columns: {{list(alerts_df.columns)}}")
 
-# Create visualization
-plt.figure(figsize=(10, 6))
-# ... plotting code ...
-plt.savefig("outputs/my_chart.png")
-plt.close()
+            # Create visualization
+            plt.figure(figsize=(10, 6))
+            # ... plotting code ...
+            plt.savefig("outputs/my_chart.png")
+            plt.close()
 
-print("Analysis complete")
-'''
+            print("Analysis complete")
+            '''
         """
         try:
             # Prepare the execution environment
@@ -109,26 +109,26 @@ print("Analysis complete")
             
             # Create a complete script with imports and environment setup
             full_script = f"""
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
-import json
-from pathlib import Path
-import sys
-import warnings
-warnings.filterwarnings("ignore")
+            import pandas as pd
+            import numpy as np
+            import matplotlib.pyplot as plt
+            import seaborn as sns
+            import json
+            from pathlib import Path
+            import sys
+            import warnings
+            warnings.filterwarnings("ignore")
 
-# Set up paths
-data_dir = Path(r"{data_dir}")
-output_dir = Path(r"{output_dir}")
+            # Set up paths
+            data_dir = Path(r"{data_dir}")
+            output_dir = Path(r"{output_dir}")
 
-# Ensure output directory exists
-output_dir.mkdir(parents=True, exist_ok=True)
+            # Ensure output directory exists
+            output_dir.mkdir(parents=True, exist_ok=True)
 
-# User code starts here
-{code}
-"""
+            # User code starts here
+            {code}
+            """
             
             # Create a temporary file to execute
             temp_script = output_dir / f"temp_analysis_{uuid.uuid4().hex[:8]}.py"
